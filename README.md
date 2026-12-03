@@ -8,6 +8,33 @@
 | Rodrigo Torreão | [@RodrigoTorreao](https://github.com/RodrigoTorreao) |
 | Vitor Camilo Lemos | [@vitorino99](https://github.com/vitorino99) |
 
+## Sobre o projeto
+
+O **mapeei** é um aplicativo mobile para quem quer conhecer as Regiões Administrativas do Distrito Federal antes de escolher onde morar. Cada região tem uma página com dados de mobilidade, comércio e serviços, lazer e renda, além do mapa com o contorno da RA. Em torno disso há um fórum por região, onde os posts podem marcar um ponto no mapa, e conversas diretas entre usuários.
+
+Telas principais:
+
+- **Descobrir e Regiões** — navegação pelas RAs, com estatísticas e mapa por região.
+- **Fórum** — tópicos por RA e flairs (Segurança, Mobilidade, Lazer, Custo de Vida, Geral), com posts, comentários, curtidas e local opcional no mapa.
+- **Conversas** — chat direto entre usuários, com lista de conversas e contagem de não lidas.
+- **Perfil** — cadastro, login, foto de perfil e informações do aplicativo.
+
+Stack: React Native com Expo (SDK 54) e TypeScript, Firebase (Auth, Firestore e Cloud Functions) e `react-native-maps` no Android, com Leaflet/OpenStreetMap na web.
+
+## Como rodar
+
+Pré-requisitos: Node.js 22 e uma conta Firebase com Authentication e Firestore habilitados. Para rodar no Android, use o app **Expo Go** ou um emulador configurado.
+
+```sh
+npm ci
+cp .env.example .env
+npm start
+```
+
+Preencha o `.env` com as credenciais do seu projeto Firebase (as mesmas do console, em *Configurações do projeto → Seus aplicativos*). O arquivo `.env` não vai para o repositório. Com o Metro no ar, pressione `a` para abrir no Android, `w` para a web, ou leia o QR Code com o Expo Go.
+
+Os recursos que dependem de build nativa — mapas no Android e notificações push — não funcionam no Expo Go. Para testá-los, gere uma build de desenvolvimento conforme o [guia de build e publicação](docs/android-release.md).
+
 ## Build Android e releases automáticas
 
 O workflow [Android APK Release](.github/workflows/android-release.yml) gera um APK assinado pelo EAS a cada push/merge na `main` e o anexa a uma prerelease no GitHub Releases. A configuração inicial das variáveis Firebase, do arquivo Android, do Google Maps, da assinatura e do `EXPO_TOKEN` está no [guia de build e publicação](docs/android-release.md).
