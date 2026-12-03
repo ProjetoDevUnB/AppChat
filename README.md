@@ -1,5 +1,13 @@
 # AppChat
 
+## Integrantes do grupo
+
+| Nome | GitHub |
+| --- | --- |
+| Gabriel Felix | [@gabfelix](https://github.com/gabfelix) |
+| Rodrigo Torreão | [@RodrigoTorreao](https://github.com/RodrigoTorreao) |
+| Vitor Camilo Lemos | [@vitorino99](https://github.com/vitorino99) |
+
 ## Build Android e releases automáticas
 
 O workflow [Android APK Release](.github/workflows/android-release.yml) gera um APK assinado pelo EAS a cada push/merge na `main` e o anexa a uma prerelease no GitHub Releases. A configuração inicial das variáveis Firebase, do arquivo Android, do Google Maps, da assinatura e do `EXPO_TOKEN` está no [guia de build e publicação](docs/android-release.md).
