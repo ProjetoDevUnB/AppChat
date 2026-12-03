@@ -1,14 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Notifications from 'expo-notifications';
-import {
-  arrayRemove,
-  arrayUnion,
-  doc,
-  getDoc,
-  serverTimestamp,
-  setDoc,
-} from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { Platform } from 'react-native';
 
@@ -37,7 +30,7 @@ const sendFcmTest = httpsCallable<{ token: string; platform: 'android' }, { mess
 
 const registerDeviceTokenCallable = httpsCallable<{ token: string; platform: 'android' }, { success: boolean }>(
   functionsSouthAmerica,
-  'registerDeviceToken',
+  'registerDeviceTokenV1',
   { timeout: 15000 },
 );
 
@@ -73,64 +66,56 @@ export async function initializeNotifications(): Promise<void> {
 }
 
 /**
- * Obtém e persiste o token nativo FCM deste dispositivo no perfil do usuário autenticado.
- * Gerencia múltiplos aparelhos adicionando atomicamente o token à lista de tokens do usuário.
+ * Envia o token ao backend, que é o único que pode gravar `fcmTokens` (veja as regras do Firestore).
+ * Não chama `getDevicePushTokenAsync`: isso dispara o listener de token e geraria um loop.
  */
-export async function registerCurrentDevicePushToken(): Promise<string | null> {
-  if (!supportsFcmNotifications) return null;
+async function registerTokenWithBackend(token: string): Promise<boolean> {
+  if (!auth.currentUser) return false;
 
-  const currentUser = auth.currentUser;
-  if (!currentUser) return null;
+  try {
+    await registerDeviceTokenCallable({ token, platform: 'android' });
+  } catch (callableError) {
+    console.warn('[notifications] falha ao registrar token na Cloud Function:', callableError);
+    return false;
+  }
 
+  // Salva localmente para possibilitar desregistro futuro no logout
+  try {
+    await AsyncStorage.setItem(DEVICE_TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignora erro de cache local
+  }
+  return true;
+}
+
+/** Pede permissão e obtém o token nativo FCM deste aparelho. */
+async function getAndroidDevicePushToken(): Promise<string | null> {
   await initializeNotifications();
 
   let permission = await Notifications.getPermissionsAsync();
   if (!permission.granted && permission.canAskAgain) {
     permission = await Notifications.requestPermissionsAsync();
   }
+  if (!permission.granted) return null;
 
-  if (!permission.granted) {
+  const tokenObj = await withTimeout(Notifications.getDevicePushTokenAsync(), 20000);
+  if (tokenObj.type !== 'android' || typeof tokenObj.data !== 'string' || !tokenObj.data) {
     return null;
   }
+  return tokenObj.data;
+}
+
+/**
+ * Obtém o token nativo FCM deste dispositivo e o registra no perfil do usuário autenticado
+ * pela Cloud Function `registerDeviceTokenV1`.
+ */
+export async function registerCurrentDevicePushToken(): Promise<string | null> {
+  if (!supportsFcmNotifications || !auth.currentUser) return null;
 
   try {
-    const tokenObj = await withTimeout(Notifications.getDevicePushTokenAsync(), 20000);
-    if (tokenObj.type !== 'android' || typeof tokenObj.data !== 'string' || !tokenObj.data) {
-      return null;
-    }
-
-    const token = tokenObj.data;
-
-    // 1. Persistência direta no Firestore (atômica por arrayUnion)
-    try {
-      const userRef = doc(db, USERS_COLLECTION, currentUser.uid);
-      await setDoc(
-        userRef,
-        {
-          fcmTokens: arrayUnion(token),
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true },
-      );
-    } catch (firestoreError) {
-      console.warn('[notifications] falha ao persistir token no Firestore:', firestoreError);
-    }
-
-    // 2. Persistência e validação no Cloud Function backend
-    try {
-      await registerDeviceTokenCallable({ token, platform: 'android' });
-    } catch (callableError) {
-      console.warn('[notifications] falha ao registrar token na Cloud Function:', callableError);
-    }
-
-    // Salva localmente para possibilitar desregistro futuro no logout
-    try {
-      await AsyncStorage.setItem(DEVICE_TOKEN_STORAGE_KEY, token);
-    } catch {
-      // Ignora erro de cache local
-    }
-
-    return token;
+    const token = await getAndroidDevicePushToken();
+    if (!token) return null;
+    return (await registerTokenWithBackend(token)) ? token : null;
   } catch (error) {
     console.warn('[notifications] erro ao obter token push do dispositivo:', error);
     return null;
@@ -143,7 +128,6 @@ export async function registerCurrentDevicePushToken(): Promise<string | null> {
 export async function unregisterCurrentDevicePushToken(): Promise<void> {
   if (!supportsFcmNotifications) return;
 
-  const currentUser = auth.currentUser;
   let token: string | null = null;
   try {
     token = await AsyncStorage.getItem(DEVICE_TOKEN_STORAGE_KEY);
@@ -153,21 +137,7 @@ export async function unregisterCurrentDevicePushToken(): Promise<void> {
 
   if (!token) return;
 
-  if (currentUser) {
-    try {
-      const userRef = doc(db, USERS_COLLECTION, currentUser.uid);
-      await setDoc(
-        userRef,
-        {
-          fcmTokens: arrayRemove(token),
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true },
-      );
-    } catch (firestoreError) {
-      console.warn('[notifications] falha ao remover token no Firestore:', firestoreError);
-    }
-
+  if (auth.currentUser) {
     try {
       await unregisterDeviceTokenCallable({ token });
     } catch (callableError) {
@@ -207,21 +177,21 @@ export async function getUserPushTokens(userId: string): Promise<string[]> {
 }
 
 /**
- * Observador para atualização ou rotação automática de tokens do FCM pelo sistema operacional.
+ * Observador para rotação automática do token FCM pelo sistema operacional.
+ * Usa o token recebido no evento: chamar `getDevicePushTokenAsync` aqui dispararia o próprio
+ * listener de novo e criaria um loop infinito (aviso da documentação do expo-notifications).
  */
 export function setupPushTokenRefreshListener(): Notifications.Subscription | null {
   if (!supportsFcmNotifications) return null;
 
   return Notifications.addPushTokenListener((tokenObj) => {
     if (tokenObj.type === 'android' && typeof tokenObj.data === 'string' && tokenObj.data) {
-      void registerCurrentDevicePushToken().catch((err) => {
-        console.warn('[notifications] falha ao atualizar token na rotação:', err);
-      });
+      void registerTokenWithBackend(tokenObj.data);
     }
   });
 }
 
-/** Usa o token nativo FCM e uma callable autenticada, persistindo também o token. */
+/** Usa o token nativo FCM e uma callable autenticada, registrando também o token. */
 export async function sendTestNotification(): Promise<void> {
   if (!supportsFcmNotifications) {
     throw new NotificationSetupError('unsupported', notificationUnavailableReason);
@@ -250,8 +220,29 @@ export async function sendTestNotification(): Promise<void> {
     throw new NotificationSetupError('invalid-token', 'Não foi possível obter o token FCM deste aparelho.');
   }
 
-  // Garante persistência e sincronização do token para o usuário
-  await registerCurrentDevicePushToken();
+  // Garante que o token está registrado para receber as notificações de chat e fórum.
+  await registerTokenWithBackend(token.data);
 
   await sendFcmTest({ token: token.data, platform: 'android' });
+}
+
+/**
+ * Chama `onTap` com os dados da notificação que o usuário tocou: tanto a que abriu o app
+ * (app fechado) quanto as tocadas com o app aberto ou em segundo plano.
+ */
+export function subscribeToNotificationTaps(
+  onTap: (data: Record<string, unknown> | undefined) => void,
+): () => void {
+  if (!supportsFcmNotifications) return () => {};
+
+  const handle = (response: Notifications.NotificationResponse | null) => {
+    if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    // Evita reabrir a mesma tela quando o app remonta.
+    Notifications.clearLastNotificationResponse();
+    onTap(response.notification.request.content.data);
+  };
+
+  handle(Notifications.getLastNotificationResponse());
+  const subscription = Notifications.addNotificationResponseReceivedListener(handle);
+  return () => subscription.remove();
 }

@@ -3,7 +3,7 @@ const { test, beforeEach, afterEach, mock } = require('node:test');
 
 process.env.GCLOUD_PROJECT = 'demo-mapeei';
 const {
-  registerDeviceToken,
+  registerDeviceTokenV1,
   unregisterDeviceToken,
   onChatMessageCreated,
   onForumCommentCreated,
@@ -60,30 +60,30 @@ beforeEach(() => {
 
 afterEach(() => mock.restoreAll());
 
-test('registerDeviceToken: recusa chamadas sem autenticação', async () => {
+test('registerDeviceTokenV1: recusa chamadas sem autenticação', async () => {
   await assert.rejects(
-    registerDeviceToken.run({ data: { token, platform: 'android' } }),
+    registerDeviceTokenV1.run({ data: { token, platform: 'android' } }),
     { code: 'unauthenticated' },
   );
 });
 
-test('registerDeviceToken: recusa token inválido ou plataforma não android', async () => {
+test('registerDeviceTokenV1: recusa token inválido ou plataforma não android', async () => {
   await assert.rejects(
-    registerDeviceToken.run({ auth: validUser, data: { token: '', platform: 'android' } }),
+    registerDeviceTokenV1.run({ auth: validUser, data: { token: '', platform: 'android' } }),
     { code: 'invalid-argument' },
   );
   await assert.rejects(
-    registerDeviceToken.run({ auth: validUser, data: { token, platform: 'ios' } }),
+    registerDeviceTokenV1.run({ auth: validUser, data: { token, platform: 'ios' } }),
     { code: 'invalid-argument' },
   );
   await assert.rejects(
-    registerDeviceToken.run({ auth: validUser, data: { token: 'ExpoPushToken[1234567890]', platform: 'android' } }),
+    registerDeviceTokenV1.run({ auth: validUser, data: { token: 'ExpoPushToken[1234567890]', platform: 'android' } }),
     { code: 'invalid-argument' },
   );
 });
 
-test('registerDeviceToken: registra token válido com sucesso', async () => {
-  const result = await registerDeviceToken.run({
+test('registerDeviceTokenV1: registra token válido com sucesso', async () => {
+  const result = await registerDeviceTokenV1.run({
     auth: validUser,
     data: { token, platform: 'android' },
   });

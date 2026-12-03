@@ -12,6 +12,8 @@ exports.sendFcmTestNotification = onCall({
   maxInstances: 2,
   minInstances: 0,
   timeoutSeconds: 30,
+  // App Check desligado de propósito: veja docs/adr/0001-app-check-nas-callables.md.
+  enforceAppCheck: false,
 }, async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Entre na sua conta para testar.');
@@ -68,11 +70,13 @@ exports.sendFcmTestNotification = onCall({
 });
 
 /** Registra ou atualiza um token nativo de push para o dispositivo atual do usuário. */
-exports.registerDeviceToken = onCall({
+exports.registerDeviceTokenV1 = onCall({
   region: 'southamerica-east1',
   maxInstances: 10,
   minInstances: 0,
   timeoutSeconds: 15,
+  // App Check desligado de propósito: veja docs/adr/0001-app-check-nas-callables.md.
+  enforceAppCheck: false,
 }, async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Entre na sua conta para registrar o dispositivo.');
@@ -105,6 +109,8 @@ exports.unregisterDeviceToken = onCall({
   maxInstances: 10,
   minInstances: 0,
   timeoutSeconds: 15,
+  // App Check desligado de propósito: veja docs/adr/0001-app-check-nas-callables.md.
+  enforceAppCheck: false,
 }, async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Entre na sua conta para desregistrar o dispositivo.');

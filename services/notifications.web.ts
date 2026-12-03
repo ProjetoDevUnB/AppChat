@@ -27,3 +27,9 @@ export async function getUserPushTokens(_userId: string): Promise<string[]> {
 export function setupPushTokenRefreshListener(): null {
   return null;
 }
+
+export function subscribeToNotificationTaps(
+  _onTap: (data: Record<string, unknown> | undefined) => void,
+): () => void {
+  return () => {};
+}
