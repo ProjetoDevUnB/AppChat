@@ -1,4 +1,4 @@
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -8,9 +8,16 @@ import {
   Inter_700Bold, useFonts
 } from '@expo-google-fonts/inter';
 import { ActivityIndicator, View } from 'react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from './firebase';
+import {
+  initializeNotifications,
+  registerCurrentDevicePushToken,
+  setupPushTokenRefreshListener,
+  subscribeToNotificationTaps,
+} from './services/notifications';
+import { openNotificationTarget, type NotificationData } from './services/notificationRouting';
 import CreatePostScreen from './screens/CreatePostScreen';
 import DiscoverScreen from './screens/DiscoverScreen';
 import ForumScreen from './screens/ForumScreen';
@@ -29,14 +36,47 @@ import RegionMapScreen from './screens/RegionMapScreen';
 import type { RootStackParamList } from './types/navigation';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  // Notificação tocada antes de a navegação (ou o login restaurado) estar pronta.
+  const pendingNotification = useRef<NotificationData>(null);
+
+  const openPendingNotification = useCallback(() => {
+    const data = pendingNotification.current;
+    if (!data || !auth.currentUser || !navigationRef.isReady()) return;
+    pendingNotification.current = null;
+    void openNotificationTarget(navigationRef, data).catch((error) => {
+      console.warn('Não foi possível abrir a tela da notificação:', error);
+    });
+  }, []);
+
+  useEffect(() => subscribeToNotificationTaps((data) => {
+    pendingNotification.current = data;
+    openPendingNotification();
+  }), [openPendingNotification]);
+
+  useEffect(() => {
+    void initializeNotifications().catch(() => {
+      console.warn('Não foi possível preparar o canal de notificações. O botão de teste tentará novamente.');
+    });
+
+    const subscription = setupPushTokenRefreshListener();
+    return () => {
+      subscription?.remove();
+    };
+  }, []);
 
   useEffect(() => onAuthStateChanged(auth, (restoredUser) => {
     setUser(restoredUser);
     setAuthReady(true);
+    if (restoredUser) {
+      void registerCurrentDevicePushToken().catch((error) => {
+        console.warn('Não foi possível registrar o token push do dispositivo:', error);
+      });
+    }
   }), []);
 
   const [fontsLoaded] = useFonts({
@@ -55,7 +95,11 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <NavigationContainer key={user?.uid ?? 'guest'}>
+      <NavigationContainer
+        key={user?.uid ?? 'guest'}
+        ref={navigationRef}
+        onReady={openPendingNotification}
+      >
         <Stack.Navigator initialRouteName={user ? 'Discover' : 'Home'} screenOptions={{ headerShown: false }}>
           <Stack.Screen name="Home" component={HomeScreen} />
           <Stack.Screen name="SignUp" component={SignUpScreen} />
