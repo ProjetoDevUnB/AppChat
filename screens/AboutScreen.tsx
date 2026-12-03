@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { useRef, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ComponentProps, useRef, useState } from 'react';
+import { Image, type ImageSourcePropType, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import BackIcon from '../components/icons/BackIcon';
@@ -9,28 +9,81 @@ import { describeNotificationError, NotificationSetupError } from '../services/n
 import { notificationUnavailableReason, sendTestNotification, supportsFcmNotifications } from '../services/notifications';
 import type { RootStackScreenProps } from '../types/navigation';
 
-const DEVELOPERS = [
+type TeamLink = {
+  label: string;
+  icon: ComponentProps<typeof Ionicons>['name'];
+  url: string;
+  /** Texto exibido abaixo dos botões (ex.: o e-mail), para poder ser copiado. */
+  detail?: string;
+};
+
+type TeamMember = {
+  name: string;
+  initials: string;
+  photo: ImageSourcePropType;
+  /** Linha abaixo do nome (ex.: @ do GitHub). */
+  handle?: string;
+  /** Apresentação curta, exibida abaixo do cabeçalho do card. */
+  bio?: string;
+  links: TeamLink[];
+};
+
+const githubMember = (
+  name: string,
+  github: string,
+  initials: string,
+  contact: TeamLink,
+): TeamMember => ({
+  name,
+  initials,
+  photo: { uri: `https://github.com/${github}.png?size=160` },
+  handle: `@${github}`,
+  links: [{ label: 'GitHub', icon: 'logo-github', url: `https://github.com/${github}` }, contact],
+});
+
+const DEVELOPERS: TeamMember[] = [
+  githubMember('Gabriel Felix', 'gabfelix', 'GF', {
+    label: 'E-mail', icon: 'mail-outline', url: 'mailto:madmanfelix@gmail.com', detail: 'madmanfelix@gmail.com',
+  }),
+  githubMember('Vitor Lemos', 'vitorino99', 'VL', {
+    label: 'LinkedIn', icon: 'logo-linkedin', url: 'https://www.linkedin.com/in/vitor-lemos-339374182/',
+  }),
+  githubMember('Rodrigo Torreão', 'RodrigoTorreao', 'RT', {
+    label: 'LinkedIn', icon: 'logo-linkedin', url: 'https://www.linkedin.com/in/rodrigotorreao/',
+  }),
+];
+
+const DESIGNERS: TeamMember[] = [
   {
-    name: 'Gabriel Felix',
-    github: 'gabfelix',
-    initials: 'GF',
-    contact: { label: 'E-mail', url: 'mailto:madmanfelix@gmail.com', detail: 'madmanfelix@gmail.com' },
+    name: 'Fernanda de Souza Gomes',
+    initials: 'FG',
+    photo: require('../assets/team/fernanda.jpg'),
+    bio: 'Aluna do curso de Design, Programação Visual, na Universidade de Brasília, com interesses nas áreas de UX/UI, acessibilidade e tecnologia em geral.',
+    links: [{ label: 'LinkedIn', icon: 'logo-linkedin', url: 'https://www.linkedin.com/in/fernandagomeszx/' }],
   },
   {
-    name: 'Vitor Lemos',
-    github: 'vitorino99',
-    initials: 'VL',
-    contact: { label: 'LinkedIn', url: 'https://www.linkedin.com/in/vitor-lemos-339374182/' },
+    name: 'Júlia Galvão Veiga Barros',
+    initials: 'JB',
+    photo: require('../assets/team/julia.jpg'),
+    bio: 'Aluna do curso de Design, Programação Visual, na Universidade de Brasília. Atua na área de dados e se interessa por UX/UI e inteligência artificial.',
+    links: [{ label: 'LinkedIn', icon: 'logo-linkedin', url: 'https://www.linkedin.com/in/juliagalvaovb/' }],
   },
   {
-    name: 'Rodrigo Torreão',
-    github: 'RodrigoTorreao',
-    initials: 'RT',
-    contact: { label: 'LinkedIn', url: 'https://www.linkedin.com/in/rodrigotorreao/' },
+    name: 'Len Matos Nogueira',
+    initials: 'LN',
+    photo: require('../assets/team/len.jpg'),
+    handle: '@len_noyer',
+    bio: 'Aluna do curso de Design, Programação Visual, na Universidade de Brasília. Atua na construção de identidades visuais e diagramação, e tem o Design de Moda como foco produtivo.',
+    links: [{ label: 'Instagram', icon: 'logo-instagram', url: 'https://www.instagram.com/len_noyer/' }],
   },
 ];
 
-function DeveloperAvatar({ github, initials, name }: typeof DEVELOPERS[number]) {
+const TEAM_SECTIONS = [
+  { title: 'Desenvolvedores', members: DEVELOPERS },
+  { title: 'Design', members: DESIGNERS },
+];
+
+function MemberAvatar({ photo, initials, name }: TeamMember) {
   const [failed, setFailed] = useState(false);
 
   return (
@@ -38,9 +91,9 @@ function DeveloperAvatar({ github, initials, name }: typeof DEVELOPERS[number]) 
       <Text style={styles.initials}>{initials}</Text>
       {!failed && (
         <Image
-          source={{ uri: `https://github.com/${github}.png?size=160` }}
+          source={photo}
           style={styles.avatarImage}
-          accessibilityLabel={`Foto de ${name} no GitHub`}
+          accessibilityLabel={`Foto de ${name}`}
           onError={() => setFailed(true)}
         />
       )}
@@ -163,43 +216,38 @@ export default function AboutScreen({ navigation }: RootStackScreenProps<'About'
           )}
         </View>
 
-        <Text style={styles.sectionTitle} accessibilityRole="header">Desenvolvedores</Text>
-        {DEVELOPERS.map((developer) => (
-          <View key={developer.github} style={styles.card}>
-            <View style={styles.developerHeading}>
-              <DeveloperAvatar {...developer} />
-              <View style={styles.developerInfo}>
-                <Text style={styles.name}>{developer.name}</Text>
-                <Text style={styles.handle}>@{developer.github}</Text>
+        {TEAM_SECTIONS.map((section) => (
+          <View key={section.title} style={styles.section}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">{section.title}</Text>
+            {section.members.map((member) => (
+              <View key={member.name} style={styles.card}>
+                <View style={styles.developerHeading}>
+                  <MemberAvatar {...member} />
+                  <View style={styles.developerInfo}>
+                    <Text style={styles.name}>{member.name}</Text>
+                    {member.handle ? <Text style={styles.handle}>{member.handle}</Text> : null}
+                  </View>
+                </View>
+                {member.bio ? <Text style={styles.body}>{member.bio}</Text> : null}
+                <View style={styles.links}>
+                  {member.links.map((link) => (
+                    <Pressable
+                      key={link.label}
+                      style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+                      accessibilityRole="link"
+                      accessibilityLabel={`${link.label} de ${member.name}`}
+                      onPress={() => void openLink(link.url)}
+                    >
+                      <Ionicons name={link.icon} size={18} color="#832D51" />
+                      <Text style={styles.linkText}>{link.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {member.links.map((link) => link.detail ? (
+                  <Text key={link.label} selectable style={styles.contactDetail}>{link.detail}</Text>
+                ) : null)}
               </View>
-            </View>
-            <View style={styles.links}>
-              <Pressable
-                style={({ pressed }) => [styles.link, pressed && styles.pressed]}
-                accessibilityRole="link"
-                accessibilityLabel={`GitHub de ${developer.name}`}
-                onPress={() => void openLink(`https://github.com/${developer.github}`)}
-              >
-                <Ionicons name="logo-github" size={18} color="#832D51" />
-                <Text style={styles.linkText}>GitHub</Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [styles.link, pressed && styles.pressed]}
-                accessibilityRole="link"
-                accessibilityLabel={`${developer.contact.label} de ${developer.name}`}
-                onPress={() => void openLink(developer.contact.url)}
-              >
-                <Ionicons
-                  name={developer.contact.label === 'E-mail' ? 'mail-outline' : 'logo-linkedin'}
-                  size={18}
-                  color="#832D51"
-                />
-                <Text style={styles.linkText}>{developer.contact.label}</Text>
-              </Pressable>
-            </View>
-            {'detail' in developer.contact && (
-              <Text selectable style={styles.contactDetail}>{developer.contact.detail}</Text>
-            )}
+            ))}
           </View>
         ))}
         {linkError ? <Text style={styles.error} accessibilityRole="alert">{linkError}</Text> : null}
@@ -225,6 +273,7 @@ const styles = StyleSheet.create({
   noticeHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   noticeTitle: { flex: 1, fontFamily: 'Inter_700Bold', fontSize: 16, color: '#832D51' },
   body: { fontFamily: 'Inter_400Regular', fontSize: 14, lineHeight: 22, color: '#513440' },
+  section: { gap: 16 },
   sectionTitle: { marginTop: 8, fontFamily: 'Inter_700Bold', fontSize: 20, color: '#1A1A1A' },
   card: { padding: 20, gap: 16, borderRadius: 18, borderWidth: 1, borderColor: '#EEEEEE', backgroundColor: '#FFFFFF' },
   developerHeading: { flexDirection: 'row', alignItems: 'center', gap: 14 },
